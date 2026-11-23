@@ -1,7 +1,9 @@
 -- =====================================================================
 -- Supabase projekt "servisní záznamy" (ref pqehuuamgecmdmrdhmza)
--- Sdílený projekt: Servisní záznamy, Klima postupy, Kuchařka, Kalibrace.
+-- Sdílený projekt: Servisní záznamy, Klima postupy, Kalibrace, Oprávnění.
 -- Snímek schématu stažený 2026-11-14, doplněn o schéma kalibrace 2026-11-16 (jen čtení, nic nebylo změněno).
+-- 2026-11-23: Kuchařka odebrána (přesunuta do projektu mtb-servis, schéma kucharka),
+--             doplněno schéma opravneni (čtením přes konektor, v DB se nic neměnilo).
 -- Slouží jako záloha a zdroj pravdy; změny dělat novou migrací
 -- v supabase/migrations/ a tento soubor pak obnovit.
 -- Neobsahuje data ani klíče.
@@ -112,118 +114,6 @@ alter table public.klima_postupy add constraint klima_postupy_vyrobce_id_fkey FO
 CREATE INDEX klima_postupy_vyrobce ON public.klima_postupy USING btree (vyrobce_id);
 
 -- =====================================================================
--- KUCHAŘKA
--- =====================================================================
-create table public.clenove (
-  user_id uuid not null,
-  jmeno text not null,
-  role text not null default 'clen'::text,
-  vytvoreno timestamp with time zone not null default now()
-);
-alter table public.clenove add constraint clenove_pkey PRIMARY KEY (user_id);
-alter table public.clenove add constraint clenove_role_check CHECK ((role = ANY (ARRAY['spravce'::text, 'clen'::text])));
-alter table public.clenove add constraint clenove_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
-create table public.osoby (
-  id uuid not null default gen_random_uuid(),
-  jmeno text not null,
-  vztah text,
-  vytvoreno timestamp with time zone not null default now()
-);
-alter table public.osoby add constraint osoby_pkey PRIMARY KEY (id);
-alter table public.osoby add constraint osoby_jmeno_key UNIQUE (jmeno);
-
-create table public.zdroje (
-  id uuid not null default gen_random_uuid(),
-  nazev text not null,
-  vytvoreno timestamp with time zone not null default now()
-);
-alter table public.zdroje add constraint zdroje_pkey PRIMARY KEY (id);
-alter table public.zdroje add constraint zdroje_nazev_key UNIQUE (nazev);
-
-create table public.kategorie (
-  id uuid not null default gen_random_uuid(),
-  nazev text not null,
-  rodic_id uuid,
-  poradi integer not null default 0
-);
-alter table public.kategorie add constraint kategorie_pkey PRIMARY KEY (id);
-alter table public.kategorie add constraint kategorie_rodic_id_fkey FOREIGN KEY (rodic_id) REFERENCES kategorie(id) ON DELETE CASCADE;
-alter table public.kategorie add constraint kategorie_rodic_id_nazev_key UNIQUE NULLS NOT DISTINCT (rodic_id, nazev);
-
-create table public.recepty (
-  id uuid not null default gen_random_uuid(),
-  nazev text not null default 'Nový recept'::text,
-  kategorie_id uuid,
-  autor_id uuid,
-  poslal_id uuid,
-  zdroj_id uuid,
-  porce text,
-  postup jsonb not null default '[]'::jsonb,
-  poznamky text,
-  upozorneni jsonb not null default '[]'::jsonb,
-  nejista jsonb not null default '[]'::jsonb,
-  nakup jsonb,
-  navrh jsonb,
-  stitky text[] not null default '{}'::text[],
-  stav text not null default 'ke_kontrole'::text,
-  ai_model text,
-  ai_cena_kc numeric,
-  pridal uuid default auth.uid(),
-  vytvoreno timestamp with time zone not null default now(),
-  upraveno timestamp with time zone not null default now(),
-  hledani text
-);
-alter table public.recepty add constraint recepty_pkey PRIMARY KEY (id);
-alter table public.recepty add constraint recepty_autor_id_fkey FOREIGN KEY (autor_id) REFERENCES osoby(id) ON DELETE SET NULL;
-alter table public.recepty add constraint recepty_kategorie_id_fkey FOREIGN KEY (kategorie_id) REFERENCES kategorie(id) ON DELETE SET NULL;
-alter table public.recepty add constraint recepty_poslal_id_fkey FOREIGN KEY (poslal_id) REFERENCES osoby(id) ON DELETE SET NULL;
-alter table public.recepty add constraint recepty_pridal_fkey FOREIGN KEY (pridal) REFERENCES auth.users(id) ON DELETE SET NULL;
-alter table public.recepty add constraint recepty_stav_check CHECK ((stav = ANY (ARRAY['ke_kontrole'::text, 'hotovo'::text])));
-alter table public.recepty add constraint recepty_zdroj_id_fkey FOREIGN KEY (zdroj_id) REFERENCES zdroje(id) ON DELETE SET NULL;
-CREATE INDEX recepty_autor_idx ON public.recepty USING btree (autor_id);
-CREATE INDEX recepty_kategorie_idx ON public.recepty USING btree (kategorie_id);
-
-create table public.suroviny (
-  id uuid not null default gen_random_uuid(),
-  recept_id uuid not null,
-  skupina text,
-  poradi integer not null default 0,
-  mnozstvi text,
-  cislo numeric,
-  jednotka text,
-  surovina text not null,
-  gramy numeric
-);
-alter table public.suroviny add constraint suroviny_pkey PRIMARY KEY (id);
-alter table public.suroviny add constraint suroviny_recept_id_fkey FOREIGN KEY (recept_id) REFERENCES recepty(id) ON DELETE CASCADE;
-CREATE INDEX suroviny_recept_idx ON public.suroviny USING btree (recept_id, poradi);
-
-create table public.stranky (
-  id uuid not null default gen_random_uuid(),
-  recept_id uuid not null,
-  poradi integer not null default 0,
-  cesta text not null,
-  vytvoreno timestamp with time zone not null default now()
-);
-alter table public.stranky add constraint stranky_pkey PRIMARY KEY (id);
-alter table public.stranky add constraint stranky_recept_id_fkey FOREIGN KEY (recept_id) REFERENCES recepty(id) ON DELETE CASCADE;
-CREATE INDEX stranky_recept_idx ON public.stranky USING btree (recept_id, poradi);
-
-create table public.fotky_pokrmu (
-  id uuid not null default gen_random_uuid(),
-  recept_id uuid not null,
-  cesta text not null,
-  poradi integer not null default 0,
-  pridal uuid default auth.uid(),
-  vytvoreno timestamp with time zone not null default now()
-);
-alter table public.fotky_pokrmu add constraint fotky_pokrmu_pkey PRIMARY KEY (id);
-alter table public.fotky_pokrmu add constraint fotky_pokrmu_pridal_fkey FOREIGN KEY (pridal) REFERENCES auth.users(id) ON DELETE SET NULL;
-alter table public.fotky_pokrmu add constraint fotky_pokrmu_recept_id_fkey FOREIGN KEY (recept_id) REFERENCES recepty(id) ON DELETE CASCADE;
-CREATE INDEX fotky_recept_idx ON public.fotky_pokrmu USING btree (recept_id, poradi);
-
--- =====================================================================
 -- FUNKCE
 -- =====================================================================
 -- Přístup Servis: role z profilu, jen aktivní a s 'servis' v aplikace
@@ -257,38 +147,6 @@ CREATE OR REPLACE FUNCTION public.klima_smi()
 AS $function$
   select exists (select 1 from public.profily
     where id = (select auth.uid()) and aktivni and 'klima' = any(aplikace));
-$function$
-;
-
--- Přístup Kuchařka podle profily.aplikace (pozn.: politiky Kuchařky zatím používají je_clen/je_spravce)
-CREATE OR REPLACE FUNCTION public.kucharka_smi()
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select exists (select 1 from public.profily
-    where id = (select auth.uid()) and aktivni and 'kucharka' = any(aplikace));
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.je_clen()
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select exists (select 1 from public.clenove where user_id = auth.uid());
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.je_spravce()
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select exists (select 1 from public.clenove where user_id = auth.uid() and role = 'spravce');
 $function$
 ;
 
@@ -351,56 +209,11 @@ end;
 $function$
 ;
 
-CREATE OR REPLACE FUNCTION public.hledej_recepty(dotaz text)
- RETURNS SETOF recepty
- LANGUAGE sql
- STABLE
- SET search_path TO 'public', 'extensions'
-AS $function$
-  select * from public.recepty
-  where hledani like '%' || lower(unaccent(dotaz)) || '%'
-  order by nazev;
-$function$
-;
-
-CREATE OR REPLACE FUNCTION public.recepty_hledani()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'extensions'
-AS $function$
-begin
-  new.upraveno := now();
-  new.hledani := lower(unaccent(
-       coalesce(new.nazev, '') || ' ' ||
-       coalesce(new.poznamky, '') || ' ' ||
-       coalesce((select string_agg(value, ' ') from jsonb_array_elements_text(new.postup)), '') || ' ' ||
-       array_to_string(new.stitky, ' ') || ' ' ||
-       coalesce((select string_agg(s.surovina, ' ') from public.suroviny s where s.recept_id = new.id), '')
-  ));
-  return new;
-end $function$
-;
-
-CREATE OR REPLACE FUNCTION public.suroviny_obnov_recept()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  update public.recepty set upraveno = now() where id = coalesce(new.recept_id, old.recept_id);
-  return null;
-end $function$
-;
-
 -- =====================================================================
 -- TRIGGERY
 -- =====================================================================
 CREATE TRIGGER novy_uzivatel AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION novy_uzivatel();
 CREATE TRIGGER zaznamy_pred_ulozenim BEFORE INSERT OR UPDATE ON public.zaznamy FOR EACH ROW EXECUTE FUNCTION zaznamy_pred_ulozenim();
-CREATE TRIGGER recepty_hledani_trg BEFORE INSERT OR UPDATE ON public.recepty FOR EACH ROW EXECUTE FUNCTION recepty_hledani();
-CREATE TRIGGER suroviny_obnov_trg AFTER INSERT OR DELETE OR UPDATE ON public.suroviny FOR EACH ROW EXECUTE FUNCTION suroviny_obnov_recept();
 
 -- =====================================================================
 -- RLS
@@ -410,14 +223,6 @@ alter table public.technici enable row level security;
 alter table public.zaznamy enable row level security;
 alter table public.klima_vyrobci enable row level security;
 alter table public.klima_postupy enable row level security;
-alter table public.clenove enable row level security;
-alter table public.osoby enable row level security;
-alter table public.zdroje enable row level security;
-alter table public.kategorie enable row level security;
-alter table public.recepty enable row level security;
-alter table public.suroviny enable row level security;
-alter table public.stranky enable row level security;
-alter table public.fotky_pokrmu enable row level security;
 
 -- ---------- Servis ----------
 create policy "profily - cteni" on public.profily as PERMISSIVE for SELECT to authenticated
@@ -450,56 +255,11 @@ create policy klima_postupy_vse on public.klima_postupy as PERMISSIVE for ALL to
   using (klima_smi())
   with check (klima_smi());
 
--- ---------- Kuchařka ----------
-create policy "clen cte cleny" on public.clenove as PERMISSIVE for SELECT to authenticated
-  using (je_clen());
-create policy "spravce spravuje cleny" on public.clenove as PERMISSIVE for ALL to authenticated
-  using (je_spravce())
-  with check (je_spravce());
-
--- stejná čtveřice politik pro osoby, zdroje, kategorie, recepty, suroviny, stranky, fotky_pokrmu
-create policy "clen cte" on public.osoby as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.osoby as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.osoby as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.osoby as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.zdroje as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.zdroje as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.zdroje as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.zdroje as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.kategorie as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.kategorie as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.kategorie as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.kategorie as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.recepty as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.recepty as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.recepty as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.recepty as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.suroviny as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.suroviny as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.suroviny as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.suroviny as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.stranky as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.stranky as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.stranky as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.stranky as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
-create policy "clen cte" on public.fotky_pokrmu as PERMISSIVE for SELECT to authenticated using (je_clen());
-create policy "clen pridava" on public.fotky_pokrmu as PERMISSIVE for INSERT to authenticated with check (je_clen());
-create policy "clen upravuje" on public.fotky_pokrmu as PERMISSIVE for UPDATE to authenticated using (je_clen()) with check (je_clen());
-create policy "spravce maze" on public.fotky_pokrmu as PERMISSIVE for DELETE to authenticated using (je_spravce());
-
 -- =====================================================================
 -- STORAGE
 -- =====================================================================
 insert into storage.buckets (id, name, public) values ('fotky', 'fotky', false);
 insert into storage.buckets (id, name, public) values ('nahravky', 'nahravky', false);
-insert into storage.buckets (id, name, public) values ('pokrmy', 'pokrmy', false);
-insert into storage.buckets (id, name, public) values ('stranky', 'stranky', false);
 
 -- Servis: soubory ve složce <user_id>/…
 create policy "servis - cteni souboru" on storage.objects as PERMISSIVE for SELECT to authenticated
@@ -508,16 +268,6 @@ create policy "servis - nahrani souboru" on storage.objects as PERMISSIVE for IN
   with check (((bucket_id = ANY (ARRAY['nahravky'::text, 'fotky'::text])) AND (moje_role() IS NOT NULL) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
 create policy "servis - mazani souboru" on storage.objects as PERMISSIVE for DELETE to authenticated
   using (((bucket_id = ANY (ARRAY['nahravky'::text, 'fotky'::text])) AND (((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) OR (moje_role() = 'admin'::text))));
-
--- Kuchařka
-create policy "kucharka cte" on storage.objects as PERMISSIVE for SELECT to authenticated
-  using (((bucket_id = ANY (ARRAY['stranky'::text, 'pokrmy'::text])) AND je_clen()));
-create policy "kucharka nahrava" on storage.objects as PERMISSIVE for INSERT to authenticated
-  with check (((bucket_id = ANY (ARRAY['stranky'::text, 'pokrmy'::text])) AND je_clen()));
-create policy "kucharka upravuje" on storage.objects as PERMISSIVE for UPDATE to authenticated
-  using (((bucket_id = ANY (ARRAY['stranky'::text, 'pokrmy'::text])) AND je_clen()));
-create policy "kucharka maze" on storage.objects as PERMISSIVE for DELETE to authenticated
-  using (((bucket_id = ANY (ARRAY['stranky'::text, 'pokrmy'::text])) AND je_clen()));
 
 -- =====================================================================
 -- KALIBRACE (vlastní schéma kalibrace, přibylo 2026-11-14 večer)
@@ -688,3 +438,414 @@ create policy "kalibrace - zmena souboru" on storage.objects as PERMISSIVE for U
   with check (((bucket_id = ANY (ARRAY['kalibrace-protokoly'::text, 'kalibrace-fotky'::text])) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND ( SELECT kalibrace.smi() AS smi)));
 create policy "kalibrace - mazani souboru" on storage.objects as PERMISSIVE for DELETE to authenticated
   using (((bucket_id = ANY (ARRAY['kalibrace-protokoly'::text, 'kalibrace-fotky'::text])) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND ( SELECT kalibrace.smi() AS smi)));
+
+-- =====================================================================
+-- OPRÁVNĚNÍ (vlastní schéma opravneni, přibylo po 2026-11-16; snímek 2026-11-23)
+-- Evidence oprávnění/certifikátů techniků. Přístup: aktivní profil s 'opravneni'
+-- v profily.aplikace (opravneni.smi()); role spravce/technik v opravneni.uzivatele.
+-- Upozornění běží bez přihlášení přes upozorneni_data/zapis_upozorneni, chráněno
+-- tokenem (sha256 v opravneni.tajne) – anon EXECUTE je záměr.
+-- =====================================================================
+create schema if not exists opravneni;
+grant usage on schema opravneni to anon, authenticated;
+
+create table opravneni.kategorie (
+  id text not null,
+  nazev text not null,
+  poradi integer not null default 0
+);
+alter table opravneni.kategorie add constraint kategorie_pkey PRIMARY KEY (id);
+alter table opravneni.kategorie add constraint kategorie_id_check CHECK (((id ~ '^[a-z0-9]{2,20}$'::text) AND (id <> 'vse'::text)));
+alter table opravneni.kategorie add constraint kategorie_nazev_check CHECK ((length(btrim(nazev)) > 0));
+
+create table opravneni.druhy (
+  id uuid not null default gen_random_uuid(),
+  kategorie text not null,
+  nazev text not null,
+  vydavatel text not null default ''::text,
+  popis text not null default ''::text,
+  lhuta_mesicu integer,
+  neurcita boolean not null default false,
+  predstih_dni integer,
+  vice_vyrobcu boolean not null default false,
+  aktivni boolean not null default true,
+  poradi integer not null default 0,
+  created_at timestamp with time zone not null default now()
+);
+alter table opravneni.druhy add constraint druhy_pkey PRIMARY KEY (id);
+alter table opravneni.druhy add constraint druhy_check CHECK ((neurcita OR (lhuta_mesicu IS NOT NULL)));
+alter table opravneni.druhy add constraint druhy_kategorie_fkey FOREIGN KEY (kategorie) REFERENCES opravneni.kategorie(id) ON DELETE RESTRICT;
+alter table opravneni.druhy add constraint druhy_lhuta_mesicu_check CHECK (((lhuta_mesicu >= 1) AND (lhuta_mesicu <= 240)));
+alter table opravneni.druhy add constraint druhy_nazev_check CHECK ((length(btrim(nazev)) > 0));
+alter table opravneni.druhy add constraint druhy_predstih_dni_check CHECK (((predstih_dni >= 0) AND (predstih_dni <= 730)));
+CREATE INDEX druhy_kategorie_idx ON opravneni.druhy USING btree (kategorie, poradi);
+
+create table opravneni.technici (
+  id uuid not null default gen_random_uuid(),
+  jmeno text not null,
+  email text not null default ''::text,
+  aktivni boolean not null default true,
+  created_at timestamp with time zone not null default now()
+);
+alter table opravneni.technici add constraint technici_pkey PRIMARY KEY (id);
+alter table opravneni.technici add constraint technici_jmeno_check CHECK ((length(btrim(jmeno)) > 0));
+
+create table opravneni.opravneni (
+  id uuid not null default gen_random_uuid(),
+  technik_id uuid not null,
+  druh_id uuid not null,
+  cislo text not null default ''::text,
+  vydavatel text not null default ''::text,
+  vydano date,
+  platnost_do date,
+  neurcita boolean not null default false,
+  vyrobci text[] not null default '{}'::text[],
+  predstih_dni integer,
+  objednano_na date,
+  objednano_pozn text not null default ''::text,
+  poznamka text not null default ''::text,
+  bez_dokladu boolean not null default false,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+alter table opravneni.opravneni add constraint opravneni_pkey PRIMARY KEY (id);
+alter table opravneni.opravneni add constraint opravneni_id_technik_id_key UNIQUE (id, technik_id);
+alter table opravneni.opravneni add constraint opravneni_check CHECK ((neurcita OR (platnost_do IS NOT NULL)));
+alter table opravneni.opravneni add constraint opravneni_check1 CHECK (((platnost_do IS NULL) OR (vydano IS NULL) OR (platnost_do >= vydano)));
+alter table opravneni.opravneni add constraint opravneni_druh_id_fkey FOREIGN KEY (druh_id) REFERENCES opravneni.druhy(id) ON DELETE RESTRICT;
+alter table opravneni.opravneni add constraint opravneni_predstih_dni_check CHECK (((predstih_dni >= 0) AND (predstih_dni <= 730)));
+alter table opravneni.opravneni add constraint opravneni_technik_id_fkey FOREIGN KEY (technik_id) REFERENCES opravneni.technici(id) ON DELETE RESTRICT;
+CREATE INDEX opravneni_druh_idx ON opravneni.opravneni USING btree (druh_id);
+CREATE INDEX opravneni_platnost_idx ON opravneni.opravneni USING btree (platnost_do);
+CREATE INDEX opravneni_technik_idx ON opravneni.opravneni USING btree (technik_id);
+
+create table opravneni.doklady (
+  id uuid not null default gen_random_uuid(),
+  opravneni_id uuid not null,
+  technik_id uuid not null,
+  path text not null,
+  typ text not null default ''::text,
+  nazev text not null default ''::text,
+  velikost integer,
+  aktualni boolean not null default true,
+  nahrano timestamp with time zone not null default now()
+);
+alter table opravneni.doklady add constraint doklady_pkey PRIMARY KEY (id);
+alter table opravneni.doklady add constraint doklady_path_key UNIQUE (path);
+alter table opravneni.doklady add constraint doklady_check CHECK ((split_part(path, '/'::text, 1) = (technik_id)::text));
+alter table opravneni.doklady add constraint doklady_opravneni_id_technik_id_fkey FOREIGN KEY (opravneni_id, technik_id) REFERENCES opravneni.opravneni(id, technik_id) ON DELETE CASCADE;
+alter table opravneni.doklady add constraint doklady_velikost_check CHECK ((velikost >= 0));
+CREATE INDEX doklady_opravneni_idx ON opravneni.doklady USING btree (opravneni_id, nahrano DESC);
+CREATE INDEX doklady_technik_idx ON opravneni.doklady USING btree (technik_id);
+CREATE UNIQUE INDEX doklady_jeden_aktualni ON opravneni.doklady USING btree (opravneni_id) WHERE aktualni;
+
+create table opravneni.nastaveni (
+  id integer not null default 1,
+  predstih_dni integer not null default 90,
+  prijemci text not null default ''::text,
+  vyrobci text not null default ''::text
+);
+alter table opravneni.nastaveni add constraint nastaveni_pkey PRIMARY KEY (id);
+alter table opravneni.nastaveni add constraint nastaveni_id_check CHECK ((id = 1));
+alter table opravneni.nastaveni add constraint nastaveni_predstih_dni_check CHECK (((predstih_dni >= 0) AND (predstih_dni <= 730)));
+
+-- token pro upozornění (jen hash), bez politik = nedostupné přes API
+create table opravneni.tajne (
+  id integer not null default 1,
+  token_hash text
+);
+alter table opravneni.tajne add constraint tajne_pkey PRIMARY KEY (id);
+alter table opravneni.tajne add constraint tajne_id_check CHECK ((id = 1));
+alter table opravneni.tajne add constraint tajne_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text));
+
+create table opravneni.uzivatele (
+  user_id uuid not null,
+  role text not null,
+  technik_id uuid
+);
+alter table opravneni.uzivatele add constraint uzivatele_pkey PRIMARY KEY (user_id);
+alter table opravneni.uzivatele add constraint uzivatele_check CHECK (((role = 'spravce'::text) OR (technik_id IS NOT NULL)));
+alter table opravneni.uzivatele add constraint uzivatele_role_check CHECK ((role = ANY (ARRAY['spravce'::text, 'technik'::text])));
+alter table opravneni.uzivatele add constraint uzivatele_technik_id_fkey FOREIGN KEY (technik_id) REFERENCES opravneni.technici(id) ON DELETE SET NULL;
+alter table opravneni.uzivatele add constraint uzivatele_technik_id_key UNIQUE (technik_id);
+alter table opravneni.uzivatele add constraint uzivatele_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+create table opravneni.upozorneni_log (
+  id bigint generated always as identity not null,
+  cas timestamp with time zone not null default now(),
+  typ text not null,
+  prijemce text not null,
+  polozky uuid[] not null default '{}'::uuid[],
+  stav text not null default 'ok'::text,
+  chyba text
+);
+alter table opravneni.upozorneni_log add constraint upozorneni_log_pkey PRIMARY KEY (id);
+alter table opravneni.upozorneni_log add constraint upozorneni_log_stav_check CHECK ((stav = ANY (ARRAY['ok'::text, 'chyba'::text])));
+alter table opravneni.upozorneni_log add constraint upozorneni_log_typ_check CHECK ((typ = ANY (ARRAY['vstup'::text, 'tydenni'::text, 'souhrn'::text, 'test'::text])));
+CREATE INDEX upozorneni_log_cas_idx ON opravneni.upozorneni_log USING btree (cas DESC);
+
+-- log AI vyčtení dokladů (Edge Function opravneni-vycteni), bez obsahu dokladu
+create table opravneni.ai_log (
+  id bigint generated always as identity not null,
+  cas timestamp with time zone not null default now(),
+  user_id uuid not null default auth.uid(),
+  zdroj text not null,
+  typ_souboru text not null,
+  velikost_b integer not null,
+  model text not null,
+  tokeny_vstup integer,
+  tokeny_vystup integer,
+  cena_usd numeric(10,6),
+  stav text not null default 'probiha'::text,
+  kod_chyby text,
+  trvani_ms integer
+);
+alter table opravneni.ai_log add constraint ai_log_pkey PRIMARY KEY (id);
+alter table opravneni.ai_log add constraint ai_log_kod_chyby_check CHECK ((char_length(kod_chyby) <= 60));
+alter table opravneni.ai_log add constraint ai_log_stav_check CHECK ((stav = ANY (ARRAY['probiha'::text, 'ok'::text, 'chyba'::text])));
+alter table opravneni.ai_log add constraint ai_log_typ_souboru_check CHECK ((typ_souboru = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text, 'image/gif'::text, 'application/pdf'::text])));
+alter table opravneni.ai_log add constraint ai_log_velikost_b_check CHECK ((velikost_b >= 0));
+alter table opravneni.ai_log add constraint ai_log_zdroj_check CHECK ((zdroj = ANY (ARRAY['vybrany'::text, 'ulozeny'::text])));
+CREATE INDEX ai_log_cas_idx ON opravneni.ai_log USING btree (cas DESC);
+
+-- Funkce (digest z pgcrypto ve schématu extensions)
+CREATE OR REPLACE FUNCTION opravneni.smi()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select exists (select 1 from public.profily
+    where id = (select auth.uid()) and aktivni and 'opravneni' = any(aplikace));
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.je_spravce()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select opravneni.smi() and exists (select 1 from opravneni.uzivatele
+    where user_id = (select auth.uid()) and role = 'spravce');
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.muj_technik()
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select u.technik_id from opravneni.uzivatele u
+   where u.user_id = (select auth.uid()) and u.role = 'technik' and opravneni.smi();
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.nastaveni_vypocet()
+ RETURNS TABLE(predstih_dni integer, vyrobci text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select n.predstih_dni, n.vyrobci from opravneni.nastaveni n where opravneni.smi();
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.nastav_updated_at()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin new.updated_at := now(); return new; end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.ai_zacni(zdroj text, typ_souboru text, velikost_b integer, model text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  limit_den constant int := 30;
+  zacatek_dne timestamptz := date_trunc('day', now() at time zone 'Europe/Prague') at time zone 'Europe/Prague';
+  pocet int;
+  nove_id bigint;
+begin
+  if not opravneni.je_spravce() then
+    raise exception 'jen správce' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('opravneni.ai_log'));
+  select count(*) into pocet from opravneni.ai_log l where l.cas >= zacatek_dne;
+  if pocet >= limit_den then
+    return jsonb_build_object('limit_prekrocen', true, 'pocet', pocet, 'limit', limit_den);
+  end if;
+  insert into opravneni.ai_log (zdroj, typ_souboru, velikost_b, model)
+  values (ai_zacni.zdroj, ai_zacni.typ_souboru, ai_zacni.velikost_b, left(ai_zacni.model, 60))
+  returning id into nove_id;
+  return jsonb_build_object('id', nove_id, 'pocet', pocet + 1, 'limit', limit_den);
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.ai_dokonci(id bigint, stav text, kod_chyby text, tokeny_vstup integer, tokeny_vystup integer, cena_usd numeric, trvani_ms integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if not opravneni.je_spravce() then
+    raise exception 'jen správce' using errcode = '42501';
+  end if;
+  if ai_dokonci.stav not in ('ok', 'chyba') then
+    raise exception 'stav: ok nebo chyba' using errcode = '22023';
+  end if;
+  update opravneni.ai_log l
+     set stav = ai_dokonci.stav, kod_chyby = left(ai_dokonci.kod_chyby, 60),
+         tokeny_vstup = ai_dokonci.tokeny_vstup, tokeny_vystup = ai_dokonci.tokeny_vystup,
+         cena_usd = ai_dokonci.cena_usd, trvani_ms = ai_dokonci.trvani_ms
+   where l.id = ai_dokonci.id and l.user_id = (select auth.uid()) and l.stav = 'probiha';
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.over_token(token text)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if coalesce(token, '') = '' or not exists (
+       select 1 from opravneni.tajne t
+        where t.token_hash is not null
+          and t.token_hash = encode(extensions.digest(token, 'sha256'), 'hex')) then
+    raise exception 'neplatný token' using errcode = '28000';
+  end if;
+end;
+$function$
+;
+
+-- Data pro upozornění (volá se bez přihlášení, chráněno tokenem z opravneni.tajne)
+CREATE OR REPLACE FUNCTION opravneni.upozorneni_data(token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform opravneni.over_token(token);
+  return jsonb_build_object(
+    'nastaveni', (select jsonb_build_object('predstih_dni', n.predstih_dni, 'prijemci', n.prijemci) from opravneni.nastaveni n where n.id = 1),
+    'kategorie', (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'nazev', k.nazev, 'poradi', k.poradi) order by k.poradi), '[]'::jsonb) from opravneni.kategorie k),
+    'druhy', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kategorie', d.kategorie, 'nazev', d.nazev, 'predstih_dni', d.predstih_dni)), '[]'::jsonb) from opravneni.druhy d),
+    'technici', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'jmeno', t.jmeno, 'email', t.email, 'aktivni', t.aktivni)), '[]'::jsonb) from opravneni.technici t),
+    'opravneni', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'technik_id', o.technik_id, 'druh_id', o.druh_id, 'cislo', o.cislo,
+                    'platnost_do', o.platnost_do, 'neurcita', o.neurcita, 'predstih_dni', o.predstih_dni, 'objednano_na', o.objednano_na,
+                    'updated_at', o.updated_at)), '[]'::jsonb) from opravneni.opravneni o),
+    'log', (select coalesce(jsonb_agg(jsonb_build_object('cas', l.cas, 'typ', l.typ, 'prijemce', l.prijemce, 'polozky', l.polozky, 'stav', l.stav) order by l.cas), '[]'::jsonb)
+              from opravneni.upozorneni_log l where l.cas > now() - interval '400 days')
+  );
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION opravneni.zapis_upozorneni(token text, zaznamy jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  pocet int;
+begin
+  perform opravneni.over_token(token);
+  if jsonb_typeof(zaznamy) is distinct from 'array' or jsonb_array_length(zaznamy) > 200 then
+    raise exception 'zaznamy: čekám pole s nejvýš 200 položkami' using errcode = '22023';
+  end if;
+  insert into opravneni.upozorneni_log (typ, prijemce, polozky, stav, chyba)
+  select z->>'typ', left(z->>'prijemce', 320),
+         coalesce((select array_agg(p::uuid) from jsonb_array_elements_text(z->'polozky') p), '{}'),
+         coalesce(z->>'stav', 'ok'), left(z->>'chyba', 1000)
+    from jsonb_array_elements(zaznamy) z;
+  get diagnostics pocet = row_count;
+  return pocet;
+end;
+$function$
+;
+
+CREATE TRIGGER opravneni_updated_at BEFORE UPDATE ON opravneni.opravneni FOR EACH ROW EXECUTE FUNCTION opravneni.nastav_updated_at();
+
+-- Práva funkcí (stav v DB 2026-11-23; PUBLIC odebráno u všech)
+--   authenticated: smi, je_spravce, muj_technik, nastaveni_vypocet, ai_zacni, ai_dokonci
+--   anon:          upozorneni_data, zapis_upozorneni (záměr – chráněno tokenem)
+--   nikdo z API:   over_token, nastav_updated_at
+revoke execute on all functions in schema opravneni from public;
+grant execute on function opravneni.smi(), opravneni.je_spravce(), opravneni.muj_technik(), opravneni.nastaveni_vypocet(),
+  opravneni.ai_zacni(text, text, integer, text), opravneni.ai_dokonci(bigint, text, text, integer, integer, numeric, integer) to authenticated;
+grant execute on function opravneni.upozorneni_data(text), opravneni.zapis_upozorneni(text, jsonb) to anon;
+
+-- RLS (tajne: RLS bez politik = jen service_role)
+alter table opravneni.ai_log enable row level security;
+alter table opravneni.doklady enable row level security;
+alter table opravneni.druhy enable row level security;
+alter table opravneni.kategorie enable row level security;
+alter table opravneni.nastaveni enable row level security;
+alter table opravneni.opravneni enable row level security;
+alter table opravneni.tajne enable row level security;
+alter table opravneni.technici enable row level security;
+alter table opravneni.upozorneni_log enable row level security;
+alter table opravneni.uzivatele enable row level security;
+
+create policy spravce on opravneni.ai_log as PERMISSIVE for SELECT to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy spravce on opravneni.doklady as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy technik_cte on opravneni.doklady as PERMISSIVE for SELECT to authenticated
+  using ((technik_id = ( SELECT opravneni.muj_technik() AS muj_technik)));
+create policy spravce on opravneni.druhy as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy technik_cte on opravneni.druhy as PERMISSIVE for SELECT to authenticated
+  using (( SELECT opravneni.smi() AS smi));
+create policy spravce on opravneni.kategorie as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy technik_cte on opravneni.kategorie as PERMISSIVE for SELECT to authenticated
+  using (( SELECT opravneni.smi() AS smi));
+create policy spravce on opravneni.nastaveni as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy spravce on opravneni.opravneni as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy technik_cte on opravneni.opravneni as PERMISSIVE for SELECT to authenticated
+  using ((technik_id = ( SELECT opravneni.muj_technik() AS muj_technik)));
+create policy spravce on opravneni.technici as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy technik_cte on opravneni.technici as PERMISSIVE for SELECT to authenticated
+  using ((id = ( SELECT opravneni.muj_technik() AS muj_technik)));
+create policy spravce on opravneni.upozorneni_log as PERMISSIVE for SELECT to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy spravce on opravneni.uzivatele as PERMISSIVE for ALL to authenticated
+  using (( SELECT opravneni.je_spravce() AS je_spravce))
+  with check (( SELECT opravneni.je_spravce() AS je_spravce));
+create policy svuj_ucet on opravneni.uzivatele as PERMISSIVE for SELECT to authenticated
+  using (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT opravneni.smi() AS smi)));
+
+-- Storage: doklady ve složce <technik_id>/…, nahrává a maže jen správce
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('opravneni-doklady', 'opravneni-doklady', false, 10485760, '{application/pdf,image/jpeg,image/png,image/heic}');
+create policy "opravneni - cteni dokladu" on storage.objects as PERMISSIVE for SELECT to authenticated
+  using (((bucket_id = 'opravneni-doklady'::text) AND (( SELECT opravneni.je_spravce() AS je_spravce) OR ((storage.foldername(name))[1] = (( SELECT opravneni.muj_technik() AS muj_technik))::text))));
+create policy "opravneni - nahrani dokladu" on storage.objects as PERMISSIVE for INSERT to authenticated
+  with check (((bucket_id = 'opravneni-doklady'::text) AND ( SELECT opravneni.je_spravce() AS je_spravce)));
+create policy "opravneni - zmena dokladu" on storage.objects as PERMISSIVE for UPDATE to authenticated
+  using (((bucket_id = 'opravneni-doklady'::text) AND ( SELECT opravneni.je_spravce() AS je_spravce)))
+  with check (((bucket_id = 'opravneni-doklady'::text) AND ( SELECT opravneni.je_spravce() AS je_spravce)));
+create policy "opravneni - mazani dokladu" on storage.objects as PERMISSIVE for DELETE to authenticated
+  using (((bucket_id = 'opravneni-doklady'::text) AND ( SELECT opravneni.je_spravce() AS je_spravce)));

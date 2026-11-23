@@ -14,8 +14,8 @@ Mobilní PWA pro HVAC techniky: záznamy ze servisních výjezdů a montáží, 
 - Nasazení: soubory do kořene repa → GitHub Pages. Při každé změně zvýšit číslo verze v `index.html` **i** `CACHE` v `sw.js`.
 
 ## Sdílený Supabase projekt
-- Projekt `pqehuuamgecmdmrdhmza` sdílí 4 appky: Servis, Klima postupy (repo VM73/Klima), Kuchařka, Kalibrace (schéma `kalibrace`, aplikace `kalibrace`).
-- Přístup podle appky: `profily.aplikace` (pole hodnot `servis` / `klima` / `kucharka` / `kalibrace`). RLS každé tabulky musí kontrolovat svou appku, ne jen `aktivni`.
+- Projekt `pqehuuamgecmdmrdhmza` sdílí 4 appky: Servis, Klima postupy (repo VM73/Klima), Kalibrace (schéma `kalibrace`, aplikace `kalibrace`), Oprávnění (schéma `opravneni`, aplikace `opravneni`, Edge Function `opravneni-vycteni`). Kuchařka se přesunula do projektu mtb-servis.
+- Přístup podle appky: `profily.aplikace` (pole hodnot `servis` / `klima` / `kalibrace` / `opravneni`). RLS každé tabulky musí kontrolovat svou appku, ne jen `aktivni`.
 - Tabulky této appky: `zaznamy`, `technici`, `profily`; Storage `fotky`, `nahravky`. RPC: `nastav_muj_token`, `prejmenuj_technika`.
 
 ## Data
@@ -41,14 +41,13 @@ Mobilní PWA pro HVAC techniky: záznamy ze servisních výjezdů a montáží, 
 - Plánováno: propojení s plánovačem výjezdů (záznam ↔ naplánovaný termín), servisní list předvyplněný z plánu, podpis zákazníka, bez cen na místě.
 
 ## Supabase v repu
-- `supabase/schema.sql` + `supabase/functions/{servis,klima,kucharka}/` – snímek celého sdíleného projektu (2026-11-14), postup změn v `supabase/README.md`.
+- `supabase/schema.sql` + `supabase/functions/{servis,klima,opravneni-vycteni}/` – snímek celého sdíleného projektu (2026-11-14, obnoven 2026-11-23), postup změn v `supabase/README.md`.
 - Změny DB jen novou migrací v `supabase/migrations/`, funkce nejdřív v repu, pak nasadit.
 - Přístupy v Edge Functions (od 2026-11-14): `servis` zápis záznamu a cesty zpět jen s `'servis'` v `profily.aplikace`, přepis pole se `servis` nebo `klima`; `klima` jen schválený účet s `klima` (`klima_smi()`). Verify JWT zůstává vypnuté – funkce ověřují samy.
 
 ## Otevřené otázky
-- Kuchařka používá vlastní tabulku `clenove` (`je_clen()`), funkce `kucharka_smi()` podle `profily.aplikace` se zatím nikde nepoužívá – rozhodnout, který systém platí.
 - README je prázdné – doplnit odkaz na appku a popis.
 
 ## Neměnit
 - Strukturu tabulek a RLS bez SQL migrace a otestování druhým uživatelem.
-- Publishable key a URL Supabase (sdílí je i Klima, Kuchařka a Kalibrace).
+- Publishable key a URL Supabase (sdílí je i Klima, Kalibrace a Oprávnění).
