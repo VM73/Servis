@@ -588,15 +588,15 @@ body.ne-admin .jen-admin { display: none !important; }
     <button class="velke-tlacitko" id="btn-prihlasit" type="submit">Přihlásit</button>
     <div class="chyba" id="p-chyba"></div>
   </form>
-  <div class="verze">verze 29 · přidat den i v bloku Montáž/Zásah</div>
+  <div class="verze">verze 30 · hláška u účtu bez přístupu k Servisu</div>
 </section>
 
 <!-- ============ ÚČET ČEKÁ NA SCHVÁLENÍ ============ -->
 <section id="cekani" class="skryto">
   <img class="logo" src="icon-180.png" alt="">
-  <h1>Účet čeká na schválení</h1>
+  <h1 id="cekani-titul">Účet čeká na schválení</h1>
   <p id="cekani-email"></p>
-  <p>Admin ho musí schválit v Nastavení → Uživatelé. Potom klepni na Zkusit znovu.</p>
+  <p id="cekani-text">Admin ho musí schválit v Nastavení → Uživatelé. Potom klepni na Zkusit znovu.</p>
   <div class="form-skupina" style="margin-top:22px">
     <button class="tlacitko-bunka" id="btn-cekani-znovu">Zkusit znovu</button>
   </div>
@@ -1102,14 +1102,21 @@ function ukaz(prihlasen, cekani = false) {
 
 // po přihlášení: můj profil (role, schválení), pak data
 async function start() {
-  const { data, error } = await sb.from("profily").select("id,email,role,aktivni").eq("id", uzivatel.id).maybeSingle();
+  const { data, error } = await sb.from("profily").select("id,email,role,aktivni,aplikace").eq("id", uzivatel.id).maybeSingle();
   if (error) {
     // tabulka profily ještě neexistuje – appka běží jako dřív pro jednoho uživatele
     log("profil nenačten", error);
     profil = null;
     toast("Spusť v Supabase migraci migrace-ucty.sql", true);
-  } else if (!data?.aktivni) {
+  } else if (!data?.aktivni || (Array.isArray(data.aplikace) && !data.aplikace.includes("servis"))) {
+    // neschválený účet, nebo schválený bez přístupu k této appce (profily.aplikace)
     profil = data;
+    const bezPristupu = !!data?.aktivni;
+    log("profil bez přístupu", { aktivni: data?.aktivni, aplikace: data?.aplikace });
+    $("#cekani-titul").textContent = bezPristupu ? "Účet nemá přístup k Servisu" : "Účet čeká na schválení";
+    $("#cekani-text").textContent = bezPristupu
+      ? `Účet je schválený pro jiné aplikace (${(data.aplikace || []).join(", ") || "žádné"}), ale ne pro Servisní záznamy. Požádej admina o přístup, nebo se odhlas a přihlas jiným účtem.`
+      : "Admin ho musí schválit v Nastavení → Uživatelé. Potom klepni na Zkusit znovu.";
     $("#cekani-email").textContent = uzivatel.email || "";
     ukaz(true, true);
     return;
