@@ -37,7 +37,7 @@ Mobilní PWA pro HVAC techniky: záznamy ze servisních výjezdů a montáží, 
 - SQL a RLS ověřit i druhým (neadmin) uživatelem a uživatelem, který má jen `klima`.
 
 ## Stav
-- Verze 30 (poslední: schválený účet bez `servis` v `profily.aplikace` vidí hlášku „Účet nemá přístup k Servisu“ místo prázdného seznamu).
+- Verze 31 (poslední: v Nastavení → Uživatelé přepínače aplikací Servis a Klima – mění `profily.aplikace`, ostatní hodnoty zachová; sám sobě Servis odebrat nejde). v30: schválený účet bez `servis` vidí hlášku „Účet nemá přístup k Servisu“.
 - Plánováno: propojení s plánovačem výjezdů (záznam ↔ naplánovaný termín), servisní list předvyplněný z plánu, podpis zákazníka, bez cen na místě.
 
 ## Supabase v repu

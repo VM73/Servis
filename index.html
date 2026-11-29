@@ -476,6 +476,9 @@ body.ne-admin .jen-admin { display: none !important; }
   background-image: linear-gradient(45deg, transparent 50%, var(--label2) 50%), linear-gradient(135deg, var(--label2) 50%, transparent 50%);
   background-position: right 13px center, right 9px center; background-size: 4px 4px; background-repeat: no-repeat;
 }
+.u-appky { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.u-appky button { font-size: 13px; padding: 4px 10px; border-radius: 13px; background: var(--fill); color: var(--label2); }
+.u-appky button.on { background: var(--blue); color: #fff; }
 .token-box { padding: 10px 16px 12px; }
 .token-box code { display: block; font: 15px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; background: var(--fill); border-radius: 8px; padding: 8px 10px; -webkit-user-select: all; user-select: all; }
 
@@ -588,7 +591,7 @@ body.ne-admin .jen-admin { display: none !important; }
     <button class="velke-tlacitko" id="btn-prihlasit" type="submit">Přihlásit</button>
     <div class="chyba" id="p-chyba"></div>
   </form>
-  <div class="verze">verze 30 · hláška u účtu bez přístupu k Servisu</div>
+  <div class="verze">verze 31 · přístup k aplikacím u uživatelů</div>
 </section>
 
 <!-- ============ ÚČET ČEKÁ NA SCHVÁLENÍ ============ -->
@@ -833,7 +836,7 @@ body.ne-admin .jen-admin { display: none !important; }
     <div class="jen-admin">
       <div class="sekce-hlavicka">Uživatelé</div>
       <div class="form-skupina"><div id="seznam-uzivatelu"></div></div>
-      <div class="form-pozn">Nový účet založíš v Supabase (Authentication → Users → Add user). Tady ho pak schválíš, nastavíš roli a propojíš s technikem.</div>
+      <div class="form-pozn">Nový účet založíš v Supabase (Authentication → Users → Add user). Tady ho pak schválíš, nastavíš roli, propojíš s technikem a zapneš mu aplikace (technik potřebuje aspoň Servis).</div>
     </div>
 
     <div id="sekce-odebrani" class="skryto jen-admin">
@@ -2353,7 +2356,7 @@ async function nactiTechniky() {
   if (!error) data = data.map((t) => ({ ...t, ja: t.ucet === uzivatel?.id }));
   else if (!profil) ({ data, error } = await sb.from("technici").select("id,jmeno,ja,aktivni").order("jmeno"));   // před migrací účtů
   if (profil) {
-    const r = await sb.from("profily").select("id,email,role,aktivni").order("vytvoreno");
+    const r = await sb.from("profily").select("id,email,role,aktivni,aplikace").order("vytvoreno");
     if (r.error) log("profily nenačteny", r.error); else profily = r.data;
   }
   if (error) {
@@ -2552,6 +2555,9 @@ $("#seznam-techniku").addEventListener("click", akce(akceTechnika));
 $("#seznam-odebranych").addEventListener("click", akce(akceTechnika));
 
 // --- nastavení: uživatelé (jen admin) ---
+// přístup do aplikací sdíleného Supabase projektu (profily.aplikace)
+// v Servisu se spravují jen Servis a Klima; ostatní hodnoty (kalibrace, opravneni) zůstávají beze změny
+const APPKY = { servis: "Servis", klima: "Klima" };
 function vykresliUzivatele() {
   const el = $("#seznam-uzivatelu");
   if (!profil || !jeAdmin()) { el.innerHTML = ""; return; }
@@ -2570,10 +2576,32 @@ function vykresliUzivatele() {
         <select data-akce="technik" aria-label="Technik"><option value="">bez technika</option>${nabidka.map((x) =>
           `<option value="${esc(x.id)}"${t?.id === x.id ? " selected" : ""}${x.ucet && x.ucet !== p.id ? " disabled" : ""}>${esc(x.jmeno)}</option>`).join("")}</select>
       </div>
+      <div class="u-appky" aria-label="Přístup do aplikací">${Object.entries(APPKY).map(([k, n]) =>
+        `<button type="button" data-appka="${k}" class="${(p.aplikace || []).includes(k) ? "on" : ""}">${(p.aplikace || []).includes(k) ? "✓ " : ""}${n}</button>`).join("")}</div>
     </div>`;
   }).join("");
 }
 
+$("#seznam-uzivatelu").addEventListener("click", akce(async (e) => {
+  const b = e.target.closest("[data-appka]");
+  if (!b) return;
+  const p = profily.find((x) => x.id === b.closest(".uzivatel")?.dataset.id);
+  if (!p) return;
+  const k = b.dataset.appka;
+  const ma = (p.aplikace || []).includes(k);
+  if (ma && k === "servis" && p.id === uzivatel.id) throw new Error("Sám sobě přístup ke Servisu neodebereš.");
+  const nove = ma ? (p.aplikace || []).filter((x) => x !== k) : [...(p.aplikace || []), k];
+  try {
+    const { data, error } = await sb.from("profily").update({ aplikace: nove }).eq("id", p.id).select("aplikace");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Změna se neuložila – chybí oprávnění.");
+    log("aplikace změněny", p.email, data[0].aplikace);
+    toast(`${p.email}: ${APPKY[k]} ${ma ? "odebrán" : "přidán"}`);
+  } finally {
+    await nactiTechniky();
+    vykresliNastaveni();
+  }
+}));
 $("#seznam-uzivatelu").addEventListener("change", akce(async (e) => {
   const el = e.target;
   const p = profily.find((x) => x.id === el.closest(".uzivatel")?.dataset.id);
