@@ -4,6 +4,7 @@
 -- Snímek schématu stažený 2026-11-14, doplněn o schéma kalibrace 2026-11-16 (jen čtení, nic nebylo změněno).
 -- 2026-11-23: Kuchařka odebrána (přesunuta do projektu mtb-servis, schéma kucharka),
 --             doplněno schéma opravneni (čtením přes konektor, v DB se nic neměnilo).
+-- 2026-12-07: doplněna práva (GRANT) k tabulkám opravneni a k funkcím public.
 -- Slouží jako záloha a zdroj pravdy; změny dělat novou migrací
 -- v supabase/migrations/ a tento soubor pak obnovit.
 -- Neobsahuje data ani klíče.
@@ -208,6 +209,12 @@ begin
 end;
 $function$
 ;
+
+-- Práva funkcí (stav v DB 2026-12-07; nahrazuje migraci 202611161200 při obnově ze zálohy)
+revoke execute on function public.moje_role(), public.moje_jmeno(), public.klima_smi(), public.nastav_muj_token(text) from public, anon;
+grant execute on function public.moje_role(), public.moje_jmeno(), public.klima_smi(), public.nastav_muj_token(text) to authenticated, service_role;
+revoke execute on function public.novy_uzivatel() from public, anon, authenticated;
+grant execute on function public.novy_uzivatel() to service_role, supabase_auth_admin;
 
 -- =====================================================================
 -- TRIGGERY
@@ -786,6 +793,11 @@ revoke execute on all functions in schema opravneni from public;
 grant execute on function opravneni.smi(), opravneni.je_spravce(), opravneni.muj_technik(), opravneni.nastaveni_vypocet(),
   opravneni.ai_zacni(text, text, integer, text), opravneni.ai_dokonci(bigint, text, text, integer, integer, numeric, integer) to authenticated;
 grant execute on function opravneni.upozorneni_data(text), opravneni.zapis_upozorneni(text, jsonb) to anon;
+
+-- Práva tabulek (stav v DB 2026-12-07; tajne nikdo z API, logy jen čtení)
+grant select, insert, update, delete on opravneni.kategorie, opravneni.druhy, opravneni.technici, opravneni.opravneni,
+  opravneni.doklady, opravneni.nastaveni, opravneni.uzivatele to authenticated;
+grant select on opravneni.ai_log, opravneni.upozorneni_log to authenticated;
 
 -- RLS (tajne: RLS bez politik = jen service_role)
 alter table opravneni.ai_log enable row level security;

@@ -16,6 +16,7 @@ Kuchařka se přesunula do projektu mtb-servis (schéma `kucharka`) – záloha 
 
 Snímek stažen 2026-11-14 čtením přes konektor Supabase – v Supabase se nic neměnilo.
 Obnoveno 2026-11-23 (týdenní kontrola): odebrána Kuchařka, doplněno schéma `opravneni` a funkce `opravneni-vycteni`.
+Ověřeno 2026-12-07: struktura shodná s DB, do zálohy doplněna práva (GRANT).
 Verze Edge Functions v době snímku: `servis` v17, `klima` v7, `opravneni-vycteni` v7.
 Kód funkcí je přepsán z výpisu konektoru; před prvním nasazením z repa ho porovnej
 s editorem v Supabase (Edge Functions → funkce → Code).
