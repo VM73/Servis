@@ -5,6 +5,7 @@
 -- 2026-11-23: Kuchařka odebrána (přesunuta do projektu mtb-servis, schéma kucharka),
 --             doplněno schéma opravneni (čtením přes konektor, v DB se nic neměnilo).
 -- 2026-12-07: doplněna práva (GRANT) k tabulkám opravneni a k funkcím public.
+-- 2026-12-12: zaznamy.stav (planovano/hotovo) + pozadavek, politika "firma - uprava" i pro plánované (migrace 20261212*).
 -- Slouží jako záloha a zdroj pravdy; změny dělat novou migrací
 -- v supabase/migrations/ a tento soubor pak obnovit.
 -- Neobsahuje data ani klíče.
@@ -74,8 +75,12 @@ create table public.zaznamy (
   servisni_ukony text,
   uctovani text,
   technici text[] not null default '{}'::text[],
-  hodiny_technici jsonb
+  hodiny_technici jsonb,
+  stav text not null default 'hotovo'::text,
+  pozadavek text
 );
+comment on column public.zaznamy.stav is 'planovano = výjezd naplánovaný agentem/kanceláří, hotovo = provedená práce';
+comment on column public.zaznamy.pozadavek is 'ID požadavku kancelářského agenta (P-RRRR-NNN)';
 alter table public.zaznamy add constraint zaznamy_pkey PRIMARY KEY (id);
 alter table public.zaznamy add constraint zaznamy_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.zaznamy add constraint zaznamy_cesta_km_check CHECK ((cesta_km >= (0)::numeric));
@@ -84,6 +89,7 @@ alter table public.zaznamy add constraint zaznamy_cesta_zpet_hod_check CHECK ((c
 alter table public.zaznamy add constraint zaznamy_prace_hod_check CHECK ((prace_hod >= (0)::numeric));
 alter table public.zaznamy add constraint zaznamy_hodiny_technici_objekt CHECK (((hodiny_technici IS NULL) OR (jsonb_typeof(hodiny_technici) = 'object'::text)));
 alter table public.zaznamy add constraint zaznamy_typ_check CHECK ((typ = ANY (ARRAY['servis'::text, 'montaz'::text])));
+alter table public.zaznamy add constraint zaznamy_stav_check CHECK ((stav = ANY (ARRAY['planovano'::text, 'hotovo'::text])));
 alter table public.zaznamy add constraint zaznamy_uctovani_check CHECK (((uctovani IS NULL) OR (uctovani = ANY (ARRAY['cn'::text, 'smlouva'::text]))));
 CREATE INDEX zaznamy_hledani_trgm ON public.zaznamy USING gin (hledani gin_trgm_ops);
 CREATE INDEX zaznamy_skupina ON public.zaznamy USING btree (skupina) WHERE (skupina IS NOT NULL);
@@ -249,7 +255,7 @@ create policy "firma - cteni" on public.zaznamy as PERMISSIVE for SELECT to auth
 create policy "firma - vlozeni" on public.zaznamy as PERMISSIVE for INSERT to authenticated
   with check (((user_id = ( SELECT auth.uid() AS uid)) AND (moje_role() IS NOT NULL)));
 create policy "firma - uprava" on public.zaznamy as PERMISSIVE for UPDATE to authenticated
-  using (((user_id = ( SELECT auth.uid() AS uid)) OR (moje_role() = ANY (ARRAY['admin'::text, 'kancelar'::text])) OR ((moje_role() IS NOT NULL) AND (moje_jmeno() = ANY (technici)))))
+  using (((user_id = ( SELECT auth.uid() AS uid)) OR (moje_role() = ANY (ARRAY['admin'::text, 'kancelar'::text])) OR ((moje_role() IS NOT NULL) AND (moje_jmeno() = ANY (technici))) OR ((moje_role() IS NOT NULL) AND (stav = 'planovano'::text))))
   with check ((moje_role() IS NOT NULL));
 create policy "firma - mazani" on public.zaznamy as PERMISSIVE for DELETE to authenticated
   using (((user_id = ( SELECT auth.uid() AS uid)) OR (moje_role() = 'admin'::text) OR ((moje_role() IS NOT NULL) AND (moje_jmeno() = ANY (technici)))));

@@ -33,11 +33,14 @@ Mobilní PWA pro HVAC techniky: záznamy ze servisních výjezdů a montáží, 
 - PowerShell příkazy přesně, s `try/catch`, který vypíše status i tělo chyby.
 
 ## Testy
-- Playwright: iPhone 13, Pixel 7, šířky 320 / 390 px; po každé změně celá sada.
+- Playwright: **iPhone 14 Pro Max (430×932, DPR 3, safe-area nahoře 59 px kvůli Dynamic Island, dole 34 px) = hlavní zařízení Vladana**, iPhone 13, Pixel 7, šířky 320 / 390 px; po každé změně celá sada.
+- Sada `tests/test_planovane.py` (`python tests\test_planovane.py`): Supabase je nahrazená falešnými daty (page.route), ostrá DB se nečte ani nemění; safe-area se dosazuje do `env()` (Chromium ji neemuluje). Hlídá i, že nic nezajede pod horní lištu ani pod spodní okraj (seznam, Plánované, Dokončit, formulář).
 - SQL a RLS ověřit i druhým (neadmin) uživatelem a uživatelem, který má jen `klima`.
 
 ## Stav
-- Verze 31 (poslední: v Nastavení → Uživatelé přepínače aplikací Servis a Klima – mění `profily.aplikace`, ostatní hodnoty zachová; sám sobě Servis odebrat nejde). v30: schválený účet bez `servis` vidí hlášku „Účet nemá přístup k Servisu“.
+- **Verze 32 (12. 12. 2026, etapa 3B – plánované výjezdy):** sloupce `zaznamy.stav` ('planovano'/'hotovo', výchozí hotovo) a `pozadavek` (P-RRRR-NNN agenta); RLS „firma - uprava“ pustí ke `stav='planovano'` každého s rolí (migrace `supabase/migrations/20261212105120_…`, `…105437_…`, spuštěné 12. 12.). V seznamu nahoře oddíl **Plánované** (od nejbližšího, štítek Plánováno + Dnes/Zítra, požadavek na kartě, tlačítko **Dokončit**); filtry a hledání platí i pro ně. Dokončit = formulář předvyplněný z řádku (datum zůstává, jde změnit; prázdní technici → přihlášený), uložení = UPDATE téhož řádku `stav='hotovo'`; běžná úprava plánovaného zůstane planovano; nový záznam stav neposílá. Souhrny, kalendář/vytížení a exporty (CSV, text) jen hotovo (`hotoveVyberu()`). Pozor: `stav` = objekt filtrů, pole záznamu je `z.stav` (`jePlan(z)`). `?debug=1` loguje počet plánovaných a Dokončit (id).
+- **Další krok: etapa 3C v kancelar-agent** (agent zapisuje plánované výjezdy do `zaznamy`). Živou zkoušku s plánovaným řádkem v ostré DB udělá chat po nasazení nebo agent v 3C.
+- Verze 31: v Nastavení → Uživatelé přepínače aplikací Servis a Klima – mění `profily.aplikace`, ostatní hodnoty zachová; sám sobě Servis odebrat nejde). v30: schválený účet bez `servis` vidí hlášku „Účet nemá přístup k Servisu“.
 - Plánováno: propojení s plánovačem výjezdů (záznam ↔ naplánovaný termín), servisní list předvyplněný z plánu, podpis zákazníka, bez cen na místě.
 
 ## Supabase v repu

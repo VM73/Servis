@@ -366,6 +366,18 @@ audio { width: calc(100% - 32px); margin: 0 16px 12px; display: block; }
   vertical-align: 2px;
 }
 .stitek.servis { background: var(--orange); }
+.stitek.plan { background: var(--blue); }
+.bunka-r1.bunka-r0 { margin-bottom: 3px; align-items: center; }
+/* plánované výjezdy (v32) */
+.plan-polozka + .plan-polozka { border-top: .5px solid var(--sep); }
+.plan-polozka .bunka-datum.dnes { color: var(--red); font-weight: 700; }
+.plan-polozka .bunka-datum.zitra { color: var(--orange); font-weight: 700; }
+.plan-akce { display: flex; justify-content: flex-end; padding: 0 16px 11px; margin-top: -4px; }
+.btn-dokoncit {
+  min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--blue); color: #fff;
+  font-size: 15px; font-weight: 600;
+}
+.btn-dokoncit:active { opacity: .7; }
 .souhrn div { padding: 10px 10px; }
 .souhrn b { font-size: 18px; }
 .souhrn .pod { display: block; font-size: 12px; color: var(--label2); margin-top: 1px; font-variant-numeric: tabular-nums; }
@@ -591,7 +603,7 @@ body.ne-admin .jen-admin { display: none !important; }
     <button class="velke-tlacitko" id="btn-prihlasit" type="submit">Přihlásit</button>
     <div class="chyba" id="p-chyba"></div>
   </form>
-  <div class="verze">verze 31 · přístup k aplikacím u uživatelů</div>
+  <div class="verze">verze 32 · plánované výjezdy</div>
 </section>
 
 <!-- ============ ÚČET ČEKÁ NA SCHVÁLENÍ ============ -->
@@ -969,7 +981,7 @@ const ROZSAH = {
   dily: ["nahradni_dily"],
 };
 const SLOUPCE = "id,user_id,skupina,typ,uctovani,akce,datum_zasahu,vytvoreno,misto,zakaznik,zarizeni,predmet,servisni_ukony,technici,material,nahradni_dily," +
-  "prace_hod,cesta_tam_hod,cesta_zpet_hod,cesta_km,hodiny_technici,prepis,audio_cesta,fotky,ke_kontrole";
+  "prace_hod,cesta_tam_hod,cesta_zpet_hod,cesta_km,hodiny_technici,prepis,audio_cesta,fotky,ke_kontrole,stav,pozadavek";
 
 let uzivatel = null;
 let profil = null;     // můj profil { id, email, role, aktivni } – null = před migrací účtů
@@ -1202,6 +1214,7 @@ async function nacti() {
   await nactiTechniky();
   postavIndexNavrhu();
   log("načteno záznamů:", zaznamy.length);
+  if (LADENI) log("plánované výjezdy:", zaznamy.filter(jePlan).length);
   vykresli();
 }
 
@@ -1228,6 +1241,10 @@ function filtruj() {
     return slova.every((s) => text.includes(s));
   });
 }
+// plánované výjezdy (v32): pole záznamu z.stav – NE objekt filtrů `stav`
+const jePlan = (z) => z?.stav === "planovano";
+// souhrny, kalendář a exporty počítají jen provedenou práci
+function hotoveVyberu(v = filtruj()) { return v.filter((z) => !jePlan(z)); }
 
 function nazevZaznamu(z) {
   return z.typ === "montaz"
@@ -1243,7 +1260,9 @@ function fmtDatumDen(d) {
 }
 
 function vykresli() {
-  const vysledek = filtruj();
+  const vse = filtruj();
+  const plan = vse.filter(jePlan).sort((a, b) => (a.datum_zasahu || "").localeCompare(b.datum_zasahu || ""));
+  const vysledek = vse.filter((z) => !jePlan(z));
   vykresliKalendar(vysledek);
 
   let prace = 0, cesta = 0, km = 0, clh = 0;
@@ -1268,7 +1287,7 @@ function vykresli() {
   $("#s-cesta").textContent = fmtCislo(cesta) + " h";
   $("#s-km").textContent = Math.round(km).toLocaleString("cs-CZ");
 
-  if (!vysledek.length) {
+  if (!vysledek.length && !plan.length) {
     const nic = !zaznamy.length;
     $("#seznam").innerHTML = `<div class="prazdno">${IKONY.prazdno}<b>${nic ? "Zatím žádné záznamy" : "Nic nenalezeno"}</b>${
       nic ? "Nadiktuj první záznam přes Siri, nebo ho přidej tlačítkem +." : "Zkus upravit hledání nebo filtry."}</div>`;
@@ -1292,10 +1311,13 @@ function vykresli() {
     skupiny.get(k).push(z);
   }
 
-  let html = "";
-  for (const [k, polozky] of skupiny) {
-    html += `<div class="sekce-hlavicka">${esc(nazevMesice(k))}</div><div class="skupina">`;
-    for (const z of polozky) {
+  const zitra = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d); })();
+  const datumKarty = (z) => {
+    const d = z.datum_zasahu || "";
+    const den = jePlan(z) && d === dnes() ? ["dnes", "Dnes"] : jePlan(z) && d === zitra ? ["zitra", "Zítra"] : null;
+    return `<span class="bunka-datum${den ? " " + den[0] : ""}">${den ? `${den[1]} · ${esc(fmtDatum(d))}` : esc(fmtDatumDen(d))}</span>`;
+  };
+  const karta = (z) => {
       const montaz = z.typ === "montaz";
       const nazev = nazevZaznamu(z);
       const cestaZ = (Number(z.cesta_tam_hod) || 0) + (Number(z.cesta_zpet_hod) || 0);
@@ -1309,24 +1331,42 @@ function vykresli() {
       if (z.technici.length) znacky.push(`<span>${IKONY.osoba}${esc(z.technici.map(prijmeni).join(", "))}</span>`);
       if (z.uctovani) znacky.push(`<span class="uct">${IKONY.dokument}${NAZVY_UCTOVANI[z.uctovani]}</span>`);
       if (z.cesta_km != null) znacky.push(`<span>${montaz || !cestaZ ? IKONY.auto : ""}${fmtCislo(Number(z.cesta_km))} km</span>`);
+      if (z.pozadavek) znacky.push(`<span>${IKONY.dokument}${esc(z.pozadavek)}</span>`);
       if (z.fotky.length) znacky.push(`<span>${IKONY.foto}${z.fotky.length}</span>`);
       const popis = z.predmet || (!z.zakaznik && !z.misto && !z.akce ? z.prepis : "");
-      html += `<button class="bunka" data-id="${esc(z.id)}" data-datum="${esc(z.datum_zasahu || "")}">
+      return `<button class="bunka" data-id="${esc(z.id)}" data-datum="${esc(z.datum_zasahu || "")}">
         <div class="bunka-telo">
-          <div class="bunka-r1"><span class="bunka-nazev">${montaz ? '<span class="stitek">Montáž</span>' : '<span class="stitek servis">Servis</span>'}${esc(nazev)}</span><span class="bunka-datum">${esc(fmtDatumDen(z.datum_zasahu))}</span></div>
+          ${jePlan(z) ? `<div class="bunka-r1 bunka-r0"><span class="stitek plan">Plánováno</span>${datumKarty(z)}</div>` : ""}
+          <div class="bunka-r1"><span class="bunka-nazev">${montaz ? '<span class="stitek">Montáž</span>' : '<span class="stitek servis">Servis</span>'}${esc(nazev)}</span>${jePlan(z) ? "" : datumKarty(z)}</div>
           ${z.zarizeni ? `<div class="bunka-r2">${esc(z.zarizeni)}</div>` : ""}
           ${popis ? `<div class="bunka-r3">${esc(popis)}</div>` : ""}
           ${znacky.length ? `<div class="znacky">${znacky.join("")}</div>` : ""}
         </div>
         <span class="sipka">${IKONY.sipka}</span>
       </button>`;
-    }
+  };
+
+  let html = "";
+  if (plan.length) {
+    html += `<div class="sekce-hlavicka" id="sekce-plan">Plánované · ${plan.length}</div><div class="skupina plan">`;
+    for (const z of plan) html += `<div class="plan-polozka">${karta(z)}<div class="plan-akce"><button type="button" class="btn-dokoncit" data-id="${esc(z.id)}">Dokončit</button></div></div>`;
+    html += "</div>";
+  }
+  for (const [k, polozky] of skupiny) {
+    html += `<div class="sekce-hlavicka">${esc(nazevMesice(k))}</div><div class="skupina">`;
+    for (const z of polozky) html += karta(z);
     html += "</div>";
   }
   $("#seznam").innerHTML = html;
 }
 
 $("#seznam").addEventListener("click", (e) => {
+  const d = e.target.closest(".btn-dokoncit");
+  if (d) {
+    if (LADENI) log("Dokončit", d.dataset.id);
+    otevri(zaznamy.find((z) => z.id === d.dataset.id), { dokoncit: true });
+    return;
+  }
   const b = e.target.closest(".bunka");
   if (b) otevri(zaznamy.find((z) => z.id === b.dataset.id));
 });
@@ -1414,7 +1454,7 @@ function vytizeniMesice(vysledek, mesic) {
     <div class="vy-kap">Kapacita ${fmtCislo(kapacita)} h = ${dny.length} prac. dní × ${HODIN_DEN} h × ${pocetTech} ${tvar(pocetTech, "technik", "technici", "techniků")} · s prací ${obsazene} z ${dny.length} dní</div>
   </div>`;
 }
-function vykresliKalendar(vysledek = filtruj()) {
+function vykresliKalendar(vysledek = hotoveVyberu()) {
   const el = $("#kalendar");
   if (!sirokyMonitor.matches) { el.innerHTML = ""; return; }
   if (!kalMesic) kalMesic = dnes().slice(0, 7);
@@ -1602,7 +1642,7 @@ function souhrnVyberu(rows) {
 function pocetZaznamu(n) { return `${n} ${n === 1 ? "záznam" : n >= 2 && n <= 4 ? "záznamy" : "záznamů"}`; }
 function vyberProExport() {
   // stejné pořadí jako v seznamu, ale od nejstaršího (lépe se čte v tabulce)
-  return [...filtruj()].sort((a, b) => (a.datum_zasahu || "").localeCompare(b.datum_zasahu || ""));
+  return [...hotoveVyberu()].sort((a, b) => (a.datum_zasahu || "").localeCompare(b.datum_zasahu || ""));
 }
 
 // CSV pro český Excel: středník, desetinná čárka, UTF-8 s BOM
@@ -1688,7 +1728,7 @@ async function kopiruj(text, hlaska) {
 function zavriExport() { $("#export-pozadi").classList.add("skryto"); }
 
 $("#btn-export").addEventListener("click", () => {
-  const n = filtruj().length;
+  const n = hotoveVyberu().length;
   if (!n) { toast("Ve výběru nejsou žádné záznamy", true); return; }
   $("#export-titul").textContent = `Export: ${pocetZaznamu(n)} · ${popisFiltru()}`;
   const lzeSdilet = !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.csv", { type: "text/csv" })] }));
@@ -1957,7 +1997,7 @@ function sourozenci(z) {
     .sort((a, b) => a.datum_zasahu.localeCompare(b.datum_zasahu));
 }
 
-function otevri(z) {
+function otevri(z, { dokoncit = false } = {}) {
   const novy = !z;
   const skupina = novy ? [] : sourozenci(z);
   const zaklad = skupina.length > 1 ? skupina[0] : z;   // první den nese fotky a materiál
@@ -2026,6 +2066,15 @@ function otevri(z) {
   else aktualni.technici = skupina.length > 1
     ? serad(new Set(skupina.flatMap((s) => s.technici || [])))
     : [...(aktualni.technici || [])];
+  // Dokončit plánovaný výjezd: uložení ho přepne na hotovo; datum zůstává (jde změnit), technik = přihlášený, když chybí
+  aktualni.dokoncit = !novy && dokoncit && jePlan(aktualni);
+  if (aktualni.dokoncit) {
+    const ja = technici.find((t) => t.ja)?.jmeno;
+    if (ja && !aktualni.technici.length) aktualni.technici = [ja];
+    if (ja) for (const h of hodnotyDnu.values()) if (!h.technici?.length) h.technici = [ja];
+    $("#sheet-titul").textContent = "Dokončit výjezd";
+  }
+  $("#btn-ulozit").textContent = aktualni.dokoncit ? "Dokončit" : "Uložit";
   if (jeVicedni()) vykresliDny();
   vykresliVyberTechniku();
   prepoctiClh();
@@ -2152,9 +2201,12 @@ async function ulozit({ zavrit = true } = {}) {
 
   const vlozit = [];
   const upravy = [];
+  // stav: Dokončit → hotovo; běžná úprava plánovaného zůstane planovano (i nově přidané dny); nový záznam = výchozí z DB
+  const stavRadku = aktualni.dokoncit ? "hotovo" : !aktualni.isNew && jePlan(aktualni) ? "planovano" : null;
   dny.forEach((den, i) => {
     const radek = {
       ...spolecne,
+      ...(stavRadku ? { stav: stavRadku } : {}),
       skupina,
       datum_zasahu: den.datum,
       prace_hod: den.prace_hod,
@@ -2195,6 +2247,7 @@ async function ulozit({ zavrit = true } = {}) {
   aktualni.skupinaIds = [...upravy.map((u) => u.id), ...vlozit.map((v) => v.id)];
   aktualni.id = aktualni.skupinaIds[0];
   Object.assign(aktualni, { ...spolecne, datum_zasahu: dny[0].datum });
+  if (aktualni.dokoncit) { log("dokončeno", aktualni.skupinaIds); aktualni.stav = "hotovo"; aktualni.dokoncit = false; $("#btn-ulozit").textContent = "Uložit"; }
   $("#sheet-titul").textContent = vice ? `${dny.length} ${dny.length <= 4 ? "dny" : "dní"}` : "Záznam";
   $("#sekce-smazat").classList.remove("skryto");
   $("#btn-smazat").textContent = vice ? `Smazat všech ${dny.length} dní` : "Smazat záznam";
